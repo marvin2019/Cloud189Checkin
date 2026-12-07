@@ -10,6 +10,10 @@ on:
   schedule:
     - cron: 35 2 * * *   # UTC 02:35 = 北京时间 10:35；想要北京凌晨2:35跑请改为 35 18 * * *
 
+# 用 GITHUB_TOKEN 保活提交，不在 URL 里嵌入 PAT
+permissions:
+  contents: write
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -18,10 +22,10 @@ jobs:
         run: sleep $((RANDOM % 301))
 
       - name: 🔌 Check out code
-        uses: actions/checkout@main
+        uses: actions/checkout@v4
 
       - name: 🔨 Setup Node.js environment
-        uses: actions/setup-node@main
+        uses: actions/setup-node@v4
         with:
           node-version: 18
           cache: npm
@@ -40,18 +44,18 @@ jobs:
           restore-keys: cloud189-token-
 
       - name: 🔧 Init secrets
-        uses: shine1594/secrets-to-env-action@master
-        with:
-          secrets: ${{ toJSON(secrets) }}
-          secrets_env: production
-          prefix_prod: ""
-          file_name_prod: .env
+        env:
+          TY_ACCOUNTS: ${{ secrets.TY_ACCOUNTS }}
+          SENDKEY: ${{ secrets.SENDKEY }}
+          SHOWDOC_KEY: ${{ secrets.SHOWDOC_KEY }}
+        run: |
+          printf 'TY_ACCOUNTS=%s\nSENDKEY=%s\nSHOWDOC_KEY=%s\n' "$TY_ACCOUNTS" "$SENDKEY" "$SHOWDOC_KEY" > .env
 
       - name: 📡 Init dependencies
         run: npm install
 
       - name: 🚀 Run
-        uses: nick-fields/retry@master
+        uses: nick-fields/retry@v3
         with:
           timeout_minutes: 30
           max_attempts: 3
@@ -71,18 +75,16 @@ jobs:
           key: cloud189-token-${{ env.TOKEN_HASH }}
 
       - name: 🚗 Keep Running
-        if: always()                       # 改动1：去掉 schedule 限制，每次运行都保活，破解死锁
+        if: always()
         continue-on-error: true
         run: |
-          git config --local user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
-          git config --local user.name "${{ github.actor }}"
-          git remote set-url origin https://${{ github.actor }}:${{ secrets.PAT }}@github.com/${{ github.repository }}
-          git pull --rebase --autostash
+          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
           git commit --allow-empty -m "Keep Running..."
           git push
 
       - name: 🎉 Delete old workflow run
-        uses: Mattraks/delete-workflow-runs@main
+        uses: Mattraks/delete-workflow-runs@v2
         with:
           token: ${{ github.token }}
           repository: ${{ github.repository }}
